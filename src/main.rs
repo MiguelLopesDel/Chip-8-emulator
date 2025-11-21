@@ -155,16 +155,19 @@ impl Chip8 {
 
     fn bitwise_or(&mut self, x: usize, y: usize) {
         self.v[x] |= self.v[y];
+        self.v[0xf] = 0;
         self.advance_pc();
     }
 
     fn bitwise_and(&mut self, x: usize, y: usize) {
         self.v[x] &= self.v[y];
+        self.v[0xf] = 0;
         self.advance_pc();
     }
 
     fn bitwise_xor(&mut self, x: usize, y: usize) {
         self.v[x] ^= self.v[y];
+        self.v[0xf] = 0;
         self.advance_pc();
     }
 
@@ -189,14 +192,16 @@ impl Chip8 {
         self.advance_pc();
     }
 
-    fn shift_right_with_flag(&mut self, x: usize) {
+    fn shift_right_with_flag(&mut self, x: usize, y: usize) {
+        self.v[x] = self.v[y];
         let lsb = self.v[x] & 0x1;
         self.v[x] >>= 1;
         self.v[0xF] = lsb;
         self.advance_pc();
     }
 
-    fn shift_left_with_flag(&mut self, x: usize) {
+    fn shift_left_with_flag(&mut self, x: usize, y: usize) {
+        self.v[x] = self.v[y];
         let msb = (self.v[x] & 0x80) >> 7;
         self.v[x] <<= 1;
         self.v[0xF] = msb;
@@ -223,11 +228,21 @@ impl Chip8 {
         let y_pos = self.v[y] as usize % DISPLAY_HEIGHT;
 
         for row in 0..rows as usize {
+            let dy = y_pos + row;
+            if dy>= DISPLAY_HEIGHT{
+                break;
+            }
+
             let sprite_byte = self.memory[self.i as usize + row];
             for bit in 0..8 {
                 if sprite_byte & (0x80 >> bit) != 0 {
-                    let dx = (x_pos + bit) % DISPLAY_WIDTH;
-                    let dy = (y_pos + row) % DISPLAY_HEIGHT;
+                    let dx = (x_pos + bit);
+
+                    if dx>= DISPLAY_WIDTH{
+                        continue;
+                    }
+
+                    let dy = (y_pos + row);
                     let index = dy * DISPLAY_WIDTH + dx;
                     let prev = self.display[index];
                     self.display[index] ^= true;
@@ -430,9 +445,9 @@ impl Chip8 {
                 0x0003 => self.bitwise_xor(x, y),
                 0x0004 => self.add_registers(x, y),
                 0x0005 => self.subtract_registers(x, y),
-                0x0006 => self.shift_right_with_flag(x),
+                0x0006 => self.shift_right_with_flag(x,y),
                 0x0007 => self.reverse_subtract(x, y),
-                0x000E => self.shift_left_with_flag(x),
+                0x000E => self.shift_left_with_flag(x, y),
                 _ => {
                     eprintln!(
                         "Opcode 0x{:04X} não suportado em PC=0x{:03X} — avançando",
@@ -552,6 +567,7 @@ fn main() {
     chip8.load_fontset();
 
     const ROM_PATH: &str = "/home/miguell/Projetos/chip8-rs/5-quirks.ch8";
+    // const ROM_PATH: &str = "/home/miguell/Projetos/chip8-rs/superpong.ch8";
     if let Err(err) = chip8.load_rom(ROM_PATH) {
         eprintln!("Erro ao carregar ROM: {}", err);
         return;
@@ -589,10 +605,10 @@ fn main() {
         Key::Q,
         Key::W,
         Key::E,
-        Key::A,
+        Key::Z,
         Key::S,
         Key::D,
-        Key::Z,
+        Key::A,
         Key::C,
         Key::Key4,
         Key::R,
